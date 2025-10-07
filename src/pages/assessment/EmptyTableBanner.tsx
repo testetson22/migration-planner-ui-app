@@ -54,14 +54,14 @@ const EmptyTableBanner: React.FC<Props> = ({ onOpenModal }) => {
               <Icon size="xl" style={{ color: globalActiveColor300.var }}>
                 <CustomEnterpriseIcon />
               </Icon>
-              <Text component="h2">Discover your VMware environment</Text>
+              <Text component="h2">Assess your VMware environment</Text>
             </TextContent>
           </CardHeader>
           <CardBody style={{ margin: '0', paddingBottom: '0' }}>
             <TextContent style={{ textAlign: 'center' }}>
               <Text>
-                Run the discovery process and create a full evaluation
-                assessment report.
+                Run the discovery process or upload an inventory file to create
+                a full migration assessment report.
               </Text>
               <div
                 style={{
@@ -89,11 +89,17 @@ const EmptyTableBanner: React.FC<Props> = ({ onOpenModal }) => {
         </Card>
       </FlexItem>
       <FlexItem>
-        <a href="/apps/assisted-migration-app/example_report.pdf" download>
-          <Button size="sm" variant="link">
-            See an example report.
-          </Button>
-        </a>
+        <Button
+          size="sm"
+          variant="link"
+          onClick={() =>
+            navigate(
+              '/openshift/migration-assessment/assessments/example-report',
+            )
+          }
+        >
+          See an example report
+        </Button>
       </FlexItem>
       <FlexItem>
         <Dropdown
@@ -122,7 +128,9 @@ const EmptyTableBanner: React.FC<Props> = ({ onOpenModal }) => {
             <DropdownItem
               key="agent"
               component="button"
-              onClick={() => navigate('migrate/assessments/create')}
+              onClick={() =>
+                navigate('/openshift/migration-assessment/assessments/create')
+              }
             >
               With discovery OVA
             </DropdownItem>

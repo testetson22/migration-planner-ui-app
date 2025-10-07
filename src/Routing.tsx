@@ -7,6 +7,7 @@ import { InvalidObject } from '@redhat-cloud-services/frontend-components/Invali
 import { Provider as DiscoverySourcesProvider } from './migration-wizard/contexts/discovery-sources/Provider';
 import MigrationPage from './pages/MigrationPage';
 import MigrationWizardPage from './pages/MigrationWizardPage';
+import ExampleReport from './pages/report/ExampleReport';
 import Report from './pages/report/Report';
 
 interface RouteType {
@@ -20,6 +21,10 @@ const CreateFromOva = React.lazy(
   () => import('./pages/assessment/CreateFromOva'),
 );
 
+const AssessmentDetails = React.lazy(
+  () => import('./pages/assessment/AssessmentDetails'),
+);
+
 const Routing: React.FC = () => {
   const routes: RouteType[] = [
     {
@@ -27,15 +32,33 @@ const Routing: React.FC = () => {
       element: MigrationPage,
     },
     {
-      path: '/migrate/assessments/:id',
+      path: '/assessments',
+      element: MigrationPage,
+      elementProps: { initialTabKey: 0 },
+    },
+    {
+      path: '/assessments/:id',
+      element: AssessmentDetails,
+    },
+    {
+      path: '/environments',
+      element: MigrationPage,
+      elementProps: { initialTabKey: 1 },
+    },
+    {
+      path: '/assessments/:id/report',
       element: Report,
     },
     {
-      path: '/migrate/assessments/create',
+      path: '/assessments/example-report',
+      element: ExampleReport,
+    },
+    {
+      path: '/assessments/create',
       element: CreateFromOva,
     },
     {
-      path: '/migrate/wizard',
+      path: '/wizard',
       element: MigrationWizardPage,
     },
     {

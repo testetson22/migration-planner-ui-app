@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { Assessment as AssessmentModel } from '@migration-planner-ui/api-client/models';
 import {
+  Button,
+  Chip,
+  ChipGroup,
   Dropdown,
   DropdownItem,
   DropdownList,
@@ -15,10 +18,11 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from '@patternfly/react-core';
-import { FilterIcon } from '@patternfly/react-icons';
+import { FilterIcon, TimesIcon } from '@patternfly/react-icons';
 
 import { ConfirmationModal } from '../../components/ConfirmationModal';
 import { useDiscoverySources } from '../../migration-wizard/contexts/discovery-sources/Context';
+import StartingPageModal from '../starting-page/StartingPageModal';
 
 import AssessmentsTable from './AssessmentsTable';
 import CreateAssessmentModal, { AssessmentMode } from './CreateAssessmentModal';
@@ -48,10 +52,27 @@ const Assessment: React.FC<Props> = ({ assessments, isLoading }) => {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedAssessment, setSelectedAssessment] =
     useState<AssessmentModel | null>(null);
+  const [isStartingPageModalOpen, setIsStartingPageModalOpen] = useState(false);
+  const hasShownStartingPageModal = React.useRef(false);
 
   // Multi-select filters (checkbox)
   const [selectedSourceTypes, setSelectedSourceTypes] = useState<string[]>([]);
   const [selectedOwners, setSelectedOwners] = useState<string[]>([]);
+
+  // Show the starting page modal only once on mount when there are no assessments.
+  // If the user has assessments, mark the modal as shown to prevent it from appearing
+  // after deleting the last assessment.
+  // hasShowStartingPageModal prevents the modal to pop up if the user deletes the last assessment.
+  React.useEffect(() => {
+    if (!isLoading) {
+      if (assessments.length === 0 && !hasShownStartingPageModal.current) {
+        setIsStartingPageModalOpen(true);
+        hasShownStartingPageModal.current = true;
+      } else if (assessments.length > 0) {
+        hasShownStartingPageModal.current = true;
+      }
+    }
+  }, [assessments.length, isLoading]);
 
   const toggleSourceType = (value: 'rvtools' | 'discovery'): void => {
     setSelectedSourceTypes((prev) =>
@@ -211,6 +232,12 @@ const Assessment: React.FC<Props> = ({ assessments, isLoading }) => {
 
   return (
     <>
+      <StartingPageModal
+        isOpen={isStartingPageModalOpen}
+        onClose={() => setIsStartingPageModalOpen(false)}
+        onOpenRVToolsModal={() => handleOpenModal('rvtools')}
+      />
+
       <div
         style={{
           background: 'white',
@@ -363,7 +390,11 @@ const Assessment: React.FC<Props> = ({ assessments, isLoading }) => {
                     <DropdownItem
                       key="agent"
                       component="button"
-                      onClick={() => navigate('migrate/assessments/create')}
+                      onClick={() =>
+                        navigate(
+                          '/openshift/migration-assessment/assessments/create',
+                        )
+                      }
                     >
                       With discovery OVA
                     </DropdownItem>
@@ -375,6 +406,86 @@ const Assessment: React.FC<Props> = ({ assessments, isLoading }) => {
             )}
           </ToolbarContent>
         </Toolbar>
+
+        {(selectedSourceTypes.length > 0 || selectedOwners.length > 0) && (
+          <div style={{ marginTop: '8px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                flexWrap: 'wrap',
+                background: '#f5f5f5',
+                padding: '6px 8px',
+                borderRadius: '6px',
+              }}
+            >
+              <span
+                style={{
+                  background: '#e7e7e7',
+                  borderRadius: '12px',
+                  padding: '2px 8px',
+                  fontSize: '12px',
+                }}
+              >
+                Filters
+              </span>
+
+              <ChipGroup>
+                {selectedSourceTypes.map((t) => (
+                  <Chip
+                    key={`chip-st-${t}`}
+                    onClick={() =>
+                      toggleSourceType(t as 'discovery' | 'rvtools')
+                    }
+                    closeBtnAriaLabel={`Remove source type ${t}`}
+                  >
+                    {`source type=${t === 'discovery' ? 'discovery ova' : 'rvtools'}`}
+                  </Chip>
+                ))}
+
+                {(() => {
+                  const MAX_OWNER_CHIPS = 1;
+                  const visibleOwners = selectedOwners.slice(
+                    0,
+                    MAX_OWNER_CHIPS,
+                  );
+                  const overflow = selectedOwners.length - visibleOwners.length;
+                  return (
+                    <>
+                      {visibleOwners.map((owner) => (
+                        <Chip
+                          key={`chip-owner-${owner}`}
+                          onClick={() => toggleOwner(owner)}
+                          closeBtnAriaLabel={`Remove owner ${owner}`}
+                        >
+                          {`owner=${owner}`}
+                        </Chip>
+                      ))}
+                      {overflow > 0 && (
+                        <Chip
+                          isReadOnly
+                          key="owners-overflow"
+                        >{`${overflow} more`}</Chip>
+                      )}
+                    </>
+                  );
+                })()}
+              </ChipGroup>
+
+              <Button
+                variant="plain"
+                aria-label="Clear all filters"
+                onClick={() => {
+                  clearSourceTypes();
+                  clearOwners();
+                }}
+              >
+                <TimesIcon />
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div style={{ marginTop: '10px' }}>
           <AssessmentsTable
@@ -418,6 +529,7 @@ const Assessment: React.FC<Props> = ({ assessments, isLoading }) => {
         onClose={handleCloseDeleteModal}
         onCancel={handleCloseDeleteModal}
         onConfirm={handleConfirmDelete}
+        isDisabled={discoverySourcesContext.isDeletingAssessment}
         title="Delete Assessment"
         titleIconVariant="warning"
         primaryButtonVariant="danger"

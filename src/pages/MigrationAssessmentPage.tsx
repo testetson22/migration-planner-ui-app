@@ -134,7 +134,7 @@ const _WelcomePage: React.FC = () => (
         </Flex>
       </StackItem>
       <StackItem style={{ alignSelf: 'center' }}>
-        <Link to="migrate/wizard">
+        <Link to="wizard">
           <Button>Start your migration journey</Button>
         </Link>
       </StackItem>
@@ -164,9 +164,16 @@ export const MigrationAssessmentPageContent: React.FC = () => {
   }, [discoverySourcesContext, hasInitialLoad]);
 
   useMount(async () => {
-    await updateAssessments();
-    await discoverySourcesContext.listSources(); // Load sources to check for up-to-date status
     discoverySourcesContext.startPolling(DEFAULT_POLLING_DELAY);
+    void (async () => {
+      try {
+        await updateAssessments();
+        await discoverySourcesContext.listSources(); // Load sources to check for up-to-date status
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('Initial load failed:', err);
+      }
+    })();
   });
 
   useUnmount(() => {

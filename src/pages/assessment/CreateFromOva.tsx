@@ -22,6 +22,7 @@ import {
 import { AppPage } from '../../components/AppPage';
 import { useDiscoverySources } from '../../migration-wizard/contexts/discovery-sources/Context';
 import { DiscoverySourceSetupModal } from '../environment/sources-table/empty-state/DiscoverySourceSetupModal';
+import { SourcesTable } from '../environment/sources-table/SourcesTable';
 
 const CreateFromOva: React.FC = () => {
   const navigate = useNavigate();
@@ -33,6 +34,8 @@ const CreateFromOva: React.FC = () => {
     React.useState<string>('');
   const [isSetupModalOpen, setIsSetupModalOpen] =
     React.useState<boolean>(false);
+  const [isCreatingAssessment, setIsCreatingAssessment] =
+    React.useState<boolean>(false);
 
   const createdSourceId = discoverySourcesContext.sourceCreatedId || '';
   const createdSource = createdSourceId
@@ -40,40 +43,68 @@ const CreateFromOva: React.FC = () => {
     : undefined;
 
   React.useEffect(() => {
-    discoverySourcesContext.startPolling(5000);
-    if (!discoverySourcesContext.isLoadingSources) {
-      discoverySourcesContext.listSources();
+    if (discoverySourcesContext.assessmentFromAgentState) {
+      const preselected = discoverySourcesContext.sourceSelected;
+      if (preselected?.id) {
+        setUseExisting(true);
+        setSelectedEnvironmentId(preselected.id);
+      }
     }
-    return () => discoverySourcesContext.stopPolling();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discoverySourcesContext.sources]);
+  }, [
+    discoverySourcesContext.assessmentFromAgentState,
+    discoverySourcesContext.sourceSelected,
+    discoverySourcesContext.sources,
+  ]);
 
   const availableEnvironments = React.useMemo(
     () =>
       (discoverySourcesContext.sources || [])
-        .filter(
-          (source) =>
-            source.agent?.status === 'up-to-date' && source.name !== 'Example',
-        )
+        .filter((source) => source.name !== 'Example')
         .slice()
         .sort((a, b) => (a.name || '').localeCompare(b.name || '')),
     [discoverySourcesContext.sources],
   );
 
+  const selectedEnv = React.useMemo(
+    () =>
+      (discoverySourcesContext.sources || []).find(
+        (s) => s.id === selectedEnvironmentId,
+      ),
+    [discoverySourcesContext.sources, selectedEnvironmentId],
+  );
+
+  const isSelectedNotReady = Boolean(
+    useExisting &&
+      selectedEnv &&
+      !(
+        selectedEnv.agent?.status === 'up-to-date' ||
+        (selectedEnv?.onPremises && selectedEnv.inventory !== undefined)
+      ),
+  );
+
   const handleSubmit = async (): Promise<void> => {
-    const sourceIdToUse = useExisting ? selectedEnvironmentId : createdSourceId;
+    setIsCreatingAssessment(true);
+    try {
+      const sourceIdToUse = useExisting
+        ? selectedEnvironmentId
+        : createdSourceId;
 
-    if (!sourceIdToUse) return;
+      if (!sourceIdToUse) return;
 
-    await discoverySourcesContext.createAssessment(
-      name,
-      'agent',
-      undefined,
-      sourceIdToUse,
-    );
+      const assessment = await discoverySourcesContext.createAssessment(
+        name,
+        'agent',
+        undefined,
+        sourceIdToUse,
+      );
 
-    await discoverySourcesContext.listAssessments();
-    navigate('/openshift/migration-assessment/');
+      await discoverySourcesContext.listAssessments();
+      navigate(
+        `/openshift/migration-assessment/assessments/${assessment.id}/report`,
+      );
+    } finally {
+      setIsCreatingAssessment(false);
+    }
   };
 
   const isSubmitDisabled =
@@ -181,6 +212,18 @@ const CreateFromOva: React.FC = () => {
             </FormGroup>
           )}
 
+          {useExisting && selectedEnvironmentId && (
+            <div style={{ marginTop: '16px' }}>
+              <SourcesTable
+                onlySourceId={selectedEnvironmentId}
+                uploadOnly={true}
+                onUploadSuccess={async () => {
+                  await discoverySourcesContext.listSources();
+                }}
+              />
+            </div>
+          )}
+
           <div style={{ marginTop: '8px' }}>
             <Button
               variant="secondary"
@@ -224,10 +267,9 @@ const CreateFromOva: React.FC = () => {
             <Button
               variant="primary"
               isDisabled={
-                isSubmitDisabled ||
-                discoverySourcesContext.isCreatingAssessment ||
-                !selectedEnvironmentId
+                isSubmitDisabled || isCreatingAssessment || isSelectedNotReady
               }
+              isLoading={isCreatingAssessment}
               onClick={handleSubmit}
             >
               Create assessment report
@@ -241,11 +283,24 @@ const CreateFromOva: React.FC = () => {
         {isSetupModalOpen && (
           <DiscoverySourceSetupModal
             isOpen={isSetupModalOpen}
-            onClose={() => setIsSetupModalOpen(false)}
+            onClose={async () => {
+              const newId = discoverySourcesContext.sourceCreatedId;
+              await discoverySourcesContext.listSources();
+              if (newId) {
+                setUseExisting(true);
+                setSelectedEnvironmentId(newId);
+              }
+              setIsSetupModalOpen(false);
+            }}
             isDisabled={discoverySourcesContext.isDownloadingSource}
             onStartDownload={() => discoverySourcesContext.setDownloadUrl?.('')}
             onAfterDownload={async () => {
+              const newId = discoverySourcesContext.sourceCreatedId;
               await discoverySourcesContext.listSources();
+              if (newId) {
+                setUseExisting(true);
+                setSelectedEnvironmentId(newId);
+              }
             }}
           />
         )}

@@ -11,17 +11,22 @@ import {
 import {
   Bullseye,
   Button,
+  Icon,
   Spinner,
   Stack,
   StackItem,
   Text,
   TextContent,
 } from '@patternfly/react-core';
+import { CheckCircleIcon } from '@patternfly/react-icons';
+import { global_success_color_100 as globalSuccessColor100 } from '@patternfly/react-tokens/dist/js/global_success_color_100';
 
 import { AppPage } from '../../components/AppPage';
 import { useDiscoverySources } from '../../migration-wizard/contexts/discovery-sources/Context';
 import { Provider as DiscoverySourcesProvider } from '../../migration-wizard/contexts/discovery-sources/Provider';
 import EnhancedDownloadButton from '../../migration-wizard/steps/discovery/EnhancedDownloadButton';
+import { openAssistedInstaller } from '../assessment/utils/functions';
+import { parseLatestSnapshot } from '../assessment/utils/snapshotParser';
 
 import { Dashboard } from './assessment-report/Dashboard';
 
@@ -68,10 +73,14 @@ const Inner: React.FC = () => {
         breadcrumbs={[
           {
             key: 1,
-            to: '/openshift/migration-assessment',
             children: 'Migration assessment',
           },
-          { key: 2, to: '#', children: 'Assessment not found', isActive: true },
+          {
+            key: 2,
+            to: '/openshift/migration-assessment/assessments',
+            children: 'assessments',
+          },
+          { key: 3, to: '#', children: 'Assessment not found', isActive: true },
         ]}
         title="Assessment details"
       >
@@ -82,7 +91,7 @@ const Inner: React.FC = () => {
             </TextContent>
           </StackItem>
           <StackItem>
-            <Link to="/openshift/migration-assessment">
+            <Link to="/openshift/migration-assessment/assessments">
               <Button variant="primary">Back to assessments</Button>
             </Link>
           </StackItem>
@@ -105,39 +114,77 @@ const Inner: React.FC = () => {
     | VMResourceBreakdown
     | undefined;
 
+  // Derive last updated text from latest snapshot
+  const lastUpdatedText: string = ((): string => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = parseLatestSnapshot((assessment as any).snapshots);
+      return result.lastUpdated || '-';
+    } catch {
+      return '-';
+    }
+  })();
+
   return (
     <AppPage
       breadcrumbs={[
         {
           key: 1,
-          to: '/openshift/migration-assessment',
           children: 'Migration assessment',
         },
         {
           key: 2,
+          to: '/openshift/migration-assessment/assessments',
+          children: 'assessments',
+        },
+        {
+          key: 3,
           to: '#',
-          children: assessment.name || `Assessment ${id}`,
+          children: `${assessment.name || `Assessment ${id}`} report`,
           isActive: true,
         },
       ]}
-      title={assessment.name || `Assessment ${id}`}
+      title={`${assessment.name || `Assessment ${id}`} report`}
+      caption={
+        <>
+          Discovery VM status :{' '}
+          <Icon size="md" isInline>
+            <CheckCircleIcon color={globalSuccessColor100.value} />
+          </Icon>{' '}
+          Connected
+          <br />
+          Presenting the information we were able to fetch from the discovery
+          process
+          <br />
+          {lastUpdatedText !== '-'
+            ? `Last updated: ${lastUpdatedText}`
+            : '[Last updated time stamp]'}
+        </>
+      }
       headerActions={
-        infra && vms && cpuCores && ramGB ? (
-          <EnhancedDownloadButton
-            elementId="discovery-report"
-            componentToRender={
-              <Dashboard
-                infra={infra}
-                cpuCores={cpuCores}
-                ramGB={ramGB}
-                vms={vms}
-                isExportMode={true}
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          {infra && vms && cpuCores && ramGB ? (
+            <>
+              <EnhancedDownloadButton
+                elementId="discovery-report"
+                componentToRender={
+                  <Dashboard
+                    infra={infra}
+                    cpuCores={cpuCores}
+                    ramGB={ramGB}
+                    vms={vms}
+                    isExportMode={true}
+                  />
+                }
+                sourceData={discoverySourcesContext.sourceSelected as Source}
+                snapshot={last}
               />
-            }
-            sourceData={discoverySourcesContext.sourceSelected as Source}
-            snapshot={last}
-          />
-        ) : null
+              <Button variant="primary" onClick={openAssistedInstaller}>
+                Create a target cluster
+              </Button>
+            </>
+          ) : null}
+        </div>
       }
     >
       {infra && vms && cpuCores && ramGB ? (

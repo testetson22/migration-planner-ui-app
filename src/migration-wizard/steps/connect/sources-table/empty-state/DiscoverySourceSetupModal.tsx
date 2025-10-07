@@ -11,6 +11,7 @@ import {
   FormHelperText,
   HelperText,
   HelperTextItem,
+  Radio,
   TextArea,
   TextContent,
   TextInput,
@@ -45,6 +46,12 @@ export const DiscoverySourceSetupModal: React.FC<
   } = props;
   const [sshKey, setSshKey] = useState('');
   const [sshKeyError, setSshKeyError] = useState<string | null>(null);
+  const [ipAddressError, setIpAddressError] = useState<string | null>(null);
+  const [subnetMaskError, setSubnetMaskError] = useState<string | null>(null);
+  const [defaultGatewayError, setDefaultGatewayError] = useState<string | null>(
+    null,
+  );
+  const [dnsError, setDnsError] = useState<string | null>(null);
   const [showUrl, setShowUrl] = useState(false);
   const [generatedUrl, setGeneratedUrl] = useState<string>('');
   const [sourceName, setSourceName] = useState<string>('');
@@ -54,6 +61,13 @@ export const DiscoverySourceSetupModal: React.FC<
   const [noProxy, setNoProxy] = useState<string>('');
   const [enableProxy, setEnableProxy] = useState(false);
   const [isEditingConfiguration, setIsEditingConfiguration] = useState(false);
+  const [networkConfigType, setNetworkConfigType] = useState<'dhcp' | 'static'>(
+    'dhcp',
+  );
+  const [dns, setDns] = useState<string>('');
+  const [subnetMask, setSubnetMask] = useState<string>('');
+  const [defaultGateway, setDefaultGateway] = useState<string>('');
+  const [ipAddress, setIpAddress] = useState<string>('');
 
   const validateSshKey = useCallback((key: string): string | null => {
     const SSH_KEY_PATTERNS = {
@@ -73,14 +87,72 @@ export const DiscoverySourceSetupModal: React.FC<
       : 'Invalid SSH key format. Please provide a valid SSH public key.';
   }, []);
 
+  const validateIpAddress = useCallback((ip: string): string | null => {
+    if (!ip.trim()) return null;
+
+    const ipPattern = /^((25[0-5]|(2[0-4]|1\d|[1-9]|)\d)\.?\b){4}$/;
+    if (!ipPattern.test(ip.trim())) {
+      return 'Invalid IP address format. Please use format like 192.168.1.100';
+    }
+
+    const parts = ip.trim().split('.');
+    if (parts.length !== 4) {
+      return 'IP address must have 4 octets separated by dots';
+    }
+
+    for (const part of parts) {
+      const num = parseInt(part, 10);
+      if (isNaN(num) || num < 0 || num > 255) {
+        return 'Each octet must be between 0 and 255';
+      }
+    }
+
+    return null;
+  }, []);
+
+  const validateSubnetMask = useCallback((mask: string): string | null => {
+    if (!mask.trim()) return null;
+
+    const maskNum = parseInt(mask.trim(), 10);
+    if (isNaN(maskNum) || maskNum < 1 || maskNum > 32) {
+      return 'Subnet mask must be between 1 and 32';
+    }
+
+    return null;
+  }, []);
+
   const handleSshKeyChange = (value: string): void => {
     setSshKey(value);
     setSshKeyError(validateSshKey(value));
   };
 
+  const handleIpAddressChange = (value: string): void => {
+    setIpAddress(value);
+    setIpAddressError(validateIpAddress(value));
+  };
+
+  const handleSubnetMaskChange = (value: string): void => {
+    setSubnetMask(value);
+    setSubnetMaskError(validateSubnetMask(value));
+  };
+
+  const handleDefaultGatewayChange = (value: string): void => {
+    setDefaultGateway(value);
+    setDefaultGatewayError(validateIpAddress(value));
+  };
+
+  const handleDnsChange = (value: string): void => {
+    setDns(value);
+    setDnsError(validateIpAddress(value));
+  };
+
   const resetForm = (): void => {
     setSshKey('');
     setSshKeyError(null);
+    setIpAddressError(null);
+    setSubnetMaskError(null);
+    setDefaultGatewayError(null);
+    setDnsError(null);
     setShowUrl(false);
     setGeneratedUrl('');
     setSourceName('');
@@ -89,9 +161,15 @@ export const DiscoverySourceSetupModal: React.FC<
     setHttpsProxy('');
     setNoProxy('');
     setEnableProxy(false);
+    setNetworkConfigType('dhcp');
+    setDns('');
+    setSubnetMask('');
+    setDefaultGateway('');
+    setIpAddress('');
     discoverySourcesContext.setDownloadUrl('');
     discoverySourcesContext.deleteSourceCreated();
     discoverySourcesContext.errorDownloadingSource = null;
+    discoverySourcesContext.errorUpdatingSource = null;
   };
 
   const backToOvaConfiguration = (): void => {
@@ -106,17 +184,27 @@ export const DiscoverySourceSetupModal: React.FC<
 
       if (!discoverySourcesContext.downloadSourceUrl) {
         if (isEditingConfiguration) {
-          if (!discoverySourcesContext.sourceCreatedId) {
+          const sourceIdToUpdate =
+            discoverySourcesContext.sourceCreatedId ||
+            discoverySourcesContext.sourceSelected?.id;
+          if (!sourceIdToUpdate) {
             console.error('No source ID available for editing');
             return;
           }
           await discoverySourcesContext.updateSource(
-            discoverySourcesContext.sourceCreatedId,
+            sourceIdToUpdate,
             sshKey,
             httpProxy,
             httpsProxy,
             noProxy,
+            networkConfigType,
+            ipAddress,
+            subnetMask,
+            defaultGateway,
+            dns,
           );
+          // Refresh sources to update any dependent views immediately
+          await discoverySourcesContext.listSources();
         } else {
           const keyValidationError = validateSshKey(sshKey);
           if (keyValidationError) {
@@ -128,6 +216,33 @@ export const DiscoverySourceSetupModal: React.FC<
             return;
           }
 
+          // Validate static IP configuration fields if static IP is selected
+          if (networkConfigType === 'static') {
+            if (
+              !dns.trim() ||
+              !subnetMask.trim() ||
+              !defaultGateway.trim() ||
+              !ipAddress.trim()
+            ) {
+              return;
+            }
+
+            // Validate network fields and show errors
+            const ipError = validateIpAddress(ipAddress);
+            const maskError = validateSubnetMask(subnetMask);
+            const gatewayError = validateIpAddress(defaultGateway);
+            const dnsValidationError = validateIpAddress(dns);
+
+            setIpAddressError(ipError);
+            setSubnetMaskError(maskError);
+            setDefaultGatewayError(gatewayError);
+            setDnsError(dnsValidationError);
+
+            if (ipError || maskError || gatewayError || dnsValidationError) {
+              return;
+            }
+          }
+
           setSourceName(environmentName);
 
           await discoverySourcesContext.createDownloadSource(
@@ -136,6 +251,11 @@ export const DiscoverySourceSetupModal: React.FC<
             httpProxy,
             httpsProxy,
             noProxy,
+            networkConfigType,
+            ipAddress,
+            subnetMask,
+            defaultGateway,
+            dns,
           );
         }
       } else {
@@ -153,6 +273,11 @@ export const DiscoverySourceSetupModal: React.FC<
     [
       sshKey,
       environmentName,
+      networkConfigType,
+      dns,
+      subnetMask,
+      defaultGateway,
+      ipAddress,
       httpProxy,
       httpsProxy,
       noProxy,
@@ -257,7 +382,8 @@ export const DiscoverySourceSetupModal: React.FC<
                   </HelperText>
                 </FormHelperText>
               </FormGroup>
-              <FormGroup label="Show proxy settings">
+
+              <FormGroup>
                 <Checkbox
                   id="enable-proxy"
                   label="Enable proxy"
@@ -265,6 +391,7 @@ export const DiscoverySourceSetupModal: React.FC<
                   onChange={(_, checked) => setEnableProxy(checked)}
                 />
               </FormGroup>
+
               {enableProxy && (
                 <>
                   <FormGroup label="HTTP proxy URL">
@@ -330,6 +457,103 @@ export const DiscoverySourceSetupModal: React.FC<
                   </FormGroup>
                 </>
               )}
+
+              <FormGroup>
+                <div style={{ display: 'flex', gap: '16px' }}>
+                  <Radio
+                    id="dhcp-radio"
+                    name="network-config"
+                    label="DHCP"
+                    isChecked={networkConfigType === 'dhcp'}
+                    onChange={() => setNetworkConfigType('dhcp')}
+                  />
+                  <Radio
+                    id="static-ip-radio"
+                    name="network-config"
+                    label="Static IP configuration"
+                    isChecked={networkConfigType === 'static'}
+                    onChange={() => setNetworkConfigType('static')}
+                  />
+                </div>
+              </FormGroup>
+
+              {networkConfigType === 'static' && (
+                <>
+                  <FormGroup
+                    label="IP address / mask"
+                    isRequired
+                    fieldId="ip-address-form-control"
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <TextInput
+                        id="ip-address-form-control"
+                        name="ipAddress"
+                        type="text"
+                        value={ipAddress}
+                        onChange={(_, value) => handleIpAddressChange(value)}
+                        placeholder="10.0.0.2"
+                        isRequired
+                        validated={ipAddressError ? 'error' : 'default'}
+                        aria-describedby="ip-address-helper-text"
+                        style={{ flex: 1 }}
+                      />
+                      <span>/</span>
+                      <TextInput
+                        id="subnet-mask-form-control"
+                        name="subnetMask"
+                        type="text"
+                        value={subnetMask}
+                        onChange={(_, value) => handleSubnetMaskChange(value)}
+                        placeholder="24"
+                        isRequired
+                        validated={subnetMaskError ? 'error' : 'default'}
+                        style={{ width: '60px' }}
+                        aria-describedby="ip-address-helper-text"
+                      />
+                    </div>
+                  </FormGroup>
+
+                  <FormGroup
+                    label="Default gateway"
+                    isRequired
+                    fieldId="default-gateway-form-control"
+                  >
+                    <TextInput
+                      id="default-gateway-form-control"
+                      name="defaultGateway"
+                      type="text"
+                      value={defaultGateway}
+                      onChange={(_, value) => handleDefaultGatewayChange(value)}
+                      placeholder="10.0.0.1"
+                      isRequired
+                      validated={defaultGatewayError ? 'error' : 'default'}
+                      style={{ flex: 1 }}
+                      aria-describedby="default-gateway-helper-text"
+                    />
+                  </FormGroup>
+
+                  <FormGroup label="DNS" isRequired fieldId="dns-form-control">
+                    <TextInput
+                      id="dns-form-control"
+                      name="dns"
+                      type="text"
+                      value={dns}
+                      onChange={(_, value) => handleDnsChange(value)}
+                      placeholder="10.0.0.1"
+                      isRequired
+                      validated={dnsError ? 'error' : 'default'}
+                      style={{ flex: 1 }}
+                      aria-describedby="dns-helper-text"
+                    />
+                  </FormGroup>
+                </>
+              )}
             </>
           )}
           {showUrl && (
@@ -349,6 +573,11 @@ export const DiscoverySourceSetupModal: React.FC<
             {discoverySourcesContext.errorDownloadingSource.message}
           </Alert>
         )}
+        {discoverySourcesContext.errorUpdatingSource && (
+          <Alert isInline variant="danger" title="Update Environment error">
+            {discoverySourcesContext.errorUpdatingSource.message}
+          </Alert>
+        )}
       </ModalBody>
       <ModalFooter>
         <Button
@@ -356,7 +585,20 @@ export const DiscoverySourceSetupModal: React.FC<
           type="submit"
           key="confirm"
           variant="primary"
-          isDisabled={isDisabled || !!sshKeyError}
+          isDisabled={
+            isDisabled ||
+            !!sshKeyError ||
+            !!ipAddressError ||
+            !!subnetMaskError ||
+            !!defaultGatewayError ||
+            !!dnsError ||
+            !environmentName.trim() ||
+            (networkConfigType === 'static' &&
+              (!dns.trim() ||
+                !subnetMask.trim() ||
+                !defaultGateway.trim() ||
+                !ipAddress.trim()))
+          }
         >
           {!showUrl
             ? isEditingConfiguration

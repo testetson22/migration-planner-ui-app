@@ -19,6 +19,7 @@ import {
 } from '@patternfly/react-icons';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
+import { openAssistedInstaller } from './utils/functions';
 import { parseLatestSnapshot } from './utils/snapshotParser';
 
 type Props = {
@@ -73,10 +74,6 @@ export const AssessmentsTable: React.FC<Props> = ({
 
   const handleDelete = (assessmentId: string): void => {
     onDelete?.(assessmentId);
-  };
-
-  const handleShare = (_assessmentId: string): void => {
-    alert('Share functionality coming soon!');
   };
 
   const rows = useMemo(() => {
@@ -321,7 +318,7 @@ export const AssessmentsTable: React.FC<Props> = ({
   }
 
   return (
-    <div style={{ width: '100%' }}>
+    <div style={{ width: '100%', maxHeight: '450px', overflow: 'auto' }}>
       <Table
         aria-label="Assessments table"
         variant="compact"
@@ -362,7 +359,19 @@ export const AssessmentsTable: React.FC<Props> = ({
         <Tbody>
           {rows.map((row) => (
             <Tr key={row.key}>
-              <Td dataLabel={Columns.Name}>{row.name}</Td>
+              <Td dataLabel={Columns.Name}>
+                <Button
+                  variant="link"
+                  style={{ padding: 0 }}
+                  onClick={() =>
+                    navigate(
+                      `/openshift/migration-assessment/assessments/${row.id}`,
+                    )
+                  }
+                >
+                  {row.name}
+                </Button>
+              </Td>
               <Td dataLabel={Columns.SourceType}>
                 <div
                   style={{
@@ -400,10 +409,15 @@ export const AssessmentsTable: React.FC<Props> = ({
                     aria-label="Open assessment"
                     icon={<MonitoringIcon />}
                     style={{ color: '#0066cc' }}
-                    onClick={() => navigate(`migrate/assessments/${row.id}`)}
+                    onClick={() =>
+                      navigate(
+                        `/openshift/migration-assessment/assessments/${row.id}/report`,
+                      )
+                    }
                   />
                   <Dropdown
                     isOpen={openDropdowns[row.id] || false}
+                    popperProps={{ appendTo: () => document.body }}
                     onOpenChange={(isOpen) =>
                       setOpenDropdowns((prev) => ({
                         ...prev,
@@ -424,18 +438,21 @@ export const AssessmentsTable: React.FC<Props> = ({
                     <DropdownList>
                       <DropdownItem
                         onClick={() =>
-                          navigate(`migrate/assessments/${row.id}`)
+                          navigate(
+                            `/openshift/migration-assessment/assessments/${row.id}/report`,
+                          )
                         }
                       >
                         Show assessment report
                       </DropdownItem>
-                      <DropdownItem onClick={() => handleShare(row.id)}>
-                        Share assessment
-                      </DropdownItem>
                       <DropdownItem
                         onClick={() => alert('Edit functionality coming soon!')}
+                        isDisabled={true}
                       >
                         Edit assessment
+                      </DropdownItem>
+                      <DropdownItem onClick={openAssistedInstaller}>
+                        Create a target cluster
                       </DropdownItem>
                       <DropdownItem onClick={() => handleDelete(row.id)}>
                         Delete assessment
